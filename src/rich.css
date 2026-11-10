@@ -1,0 +1,323 @@
+/* Aparência do editor do Agork: texto, tabelas, blocos de ação e menus flutuantes. */
+.rich-editor {
+  min-height: 100%;
+  outline: none;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink, #eaeaea);
+  caret-color: var(--ink, #eaeaea);
+  font-family: var(--agork-document-font, "Fira Sans", sans-serif);
+  /* Espaços no fim da linha continuam visíveis para o caret. */
+  white-space: pre-wrap;
+  padding: 8px 0 40px;
+}
+.rich-editor > p {
+  margin: 0 0 0.75em;
+}
+/* Itens de lista, citações e colunas ficam juntos; só o último item fecha o bloco. */
+.rich-editor > p[data-list] {
+  margin: 0 0 0.2em;
+}
+/* Citação: sem margem entre os parágrafos, para a barra da esquerda ficar contínua. */
+.rich-editor > p[data-quote] {
+  margin: 0;
+  padding-bottom: 0.2em;
+}
+.rich-editor > p[data-list]:has(+ p:not([data-list])),
+.rich-editor > p[data-quote]:has(+ p:not([data-quote])) {
+  margin-bottom: 0.75em;
+}
+.rich-editor h1 { font-size: 2em; margin: 1.1em 0 0.4em; }
+.rich-editor h2 { font-size: 1.6em; margin: 1em 0 0.35em; }
+.rich-editor h3 { font-size: 1.3em; margin: 0.9em 0 0.3em; }
+.rich-editor h4,
+.rich-editor h5 { margin: 0.8em 0 0.25em; }
+.rich-editor th,
+.rich-editor td { line-height: 1.4; }
+.rich-callout-text { margin: 0.3em 0; }
+.rich-editor hr { border: 0; border-top: 1px solid var(--line, #333); margin: 24px 0; }
+.rich-editor [data-quote="true"] { border-left: 3px solid var(--line, #444); padding-left: 12px; color: var(--muted, #aaa); }
+.rich-editor [data-list] { padding-left: 22px; position: relative; }
+.rich-editor [data-list="bullet"]::before { content: "•"; position: absolute; left: 6px; }
+.rich-editor [data-list="ordered"]::before { content: attr(data-number) "."; position: absolute; left: 0; }
+.rich-editor [data-list="task"]::before { content: "☐"; position: absolute; left: 4px; }
+.rich-editor [data-list="task"][data-checked="true"]::before { content: "☑"; }
+/* Callout: blocos consecutivos com o mesmo emoji formam uma caixa só (sem margem entre eles). */
+.rich-editor [data-callout] { background: color-mix(in srgb, var(--blue, #4f7cff) 12%, transparent); margin: 0; padding: 0 14px; border-radius: 0; }
+.rich-editor [data-callout]:not([data-callout] + [data-callout]) { margin-top: 12px; padding-top: 10px; border-radius: 8px 8px 0 0; }
+.rich-editor [data-callout]:not(:has(+ [data-callout])) { margin-bottom: 12px; padding-bottom: 10px; border-radius: 0 0 8px 8px; }
+.rich-editor [data-callout]:not([data-callout] + [data-callout]):not(:has(+ [data-callout])) { border-radius: 8px; }
+/* Itens de lista dentro de callout: sem margem entre eles (senão aparecem frestas no fundo) e com o recuo da lista. */
+.rich-editor [data-callout][data-list] { margin: 0; padding-left: 22px; padding-right: 14px; }
+.rich-editor [data-callout][data-list]:not([data-callout] + [data-callout]) { margin-top: 12px; padding-top: 10px; border-radius: 8px 8px 0 0; }
+.rich-editor [data-callout][data-list]:not(:has(+ [data-callout])) { margin-bottom: 12px; padding-bottom: 10px; border-radius: 0 0 8px 8px; }
+.rich-editor [data-callout][data-list]:not([data-callout] + [data-callout]):not(:has(+ [data-callout])) { border-radius: 8px; }
+.rich-editor code { font-family: var(--agork-code-font, "Fira Mono", monospace); background: color-mix(in srgb, var(--ink, #fff) 10%, transparent); border-radius: 4px; padding: 0 4px; }
+.rich-editor a { color: var(--blue, #4f7cff); }
+
+/* Tabela e células herdam a fonte e o tamanho do texto: o navegador reduz o texto de tabela por padrão. */
+.rich-editor table[data-table] { width: 100%; border-collapse: collapse; margin: 16px 0; font: inherit; font-size: 1em; line-height: inherit; color: inherit; }
+.rich-editor th,
+.rich-editor td { border: 1px solid var(--line, #3a3a3a); padding: 8px 12px; vertical-align: top; text-align: left; min-width: 60px; font: inherit; font-size: 1em; line-height: 1.4; color: inherit; }
+.rich-editor th { background: var(--raised, #26262a); font-weight: 600; }
+/* Imagem dentro de célula: nunca passa da largura da célula, e a tabela com imagem usa colunas fixas
+   (senão a coluna cresce até o tamanho natural da imagem e a tabela quebra). */
+.rich-editor table[data-table]:has(figure) { table-layout: fixed; }
+.rich-editor td figure { margin: 4px 0; max-width: 100%; overflow: hidden; }
+.rich-editor td figure img { max-width: 100% !important; height: auto; }
+.rich-editor td { overflow-wrap: anywhere; }
+
+.rich-atom { margin: 12px 0; padding: 10px 14px; border: 1px dashed var(--line, #444); border-radius: 10px; color: var(--muted, #bbb); user-select: none; }
+.rich-atom-button { display: inline-block; padding: 6px 16px; border: 0; border-radius: 8px; background: var(--blue, #4f7cff); color: #fff; font-weight: 600; cursor: pointer; }
+.rich-atom-docLink { cursor: pointer; color: var(--ink, #eee); }
+.rich-atom-math { font-family: ui-monospace, Menlo, monospace; }
+figure[data-block] { margin: 16px 0; text-align: center; user-select: none; }
+figure[data-block] img { max-width: 100%; border-radius: 6px; }
+figure[data-block] figcaption { margin-top: 6px; color: var(--muted, #aaa); font-size: 13px; }
+.rich-toc { margin: 16px 0; padding: 12px 14px; border: 1px solid var(--line, #3a3a3a); border-radius: 10px; background: var(--raised, #26262a); user-select: none; }
+.rich-toc-title { margin-bottom: 6px; color: var(--muted, #aaa); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.rich-toc-row { padding: 2px 0; }
+
+.rich-selection-toolbar,
+.rich-slash-menu,
+.rich-block-menu,
+.rich-find-bar,
+.rich-emoji-picker { z-index: 80; background: var(--panel, #2a2a2e); border: 1px solid var(--line, #444); border-radius: 10px; box-shadow: 0 12px 32px #0008; padding: 6px; }
+.rich-selection-toolbar { display: flex; gap: 2px; }
+.rich-toolbar-btn,
+.rich-slash-item,
+.rich-block-menu button { background: transparent; border: 0; color: var(--ink, #eee); border-radius: 6px; padding: 6px 10px; cursor: pointer; text-align: left; }
+.rich-toolbar-btn:hover,
+.rich-slash-item:hover,
+.rich-block-menu button:hover { background: var(--hover, #3a3a40); }
+.rich-slash-menu { display: flex; flex-direction: column; width: 240px; max-height: 320px; overflow: auto; }
+.rich-slash-item { display: flex; align-items: center; gap: 10px; }
+.rich-slash-icon { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line, #444); border-radius: 6px; font-size: 12px; }
+.rich-block-menu { display: flex; flex-direction: column; min-width: 180px; }
+.rich-find-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rich-find-bar input { height: 26px; padding: 0 8px; border: 1px solid var(--line, #444); border-radius: 6px; background: var(--raised, #26262a); color: var(--ink, #eee); }
+.rich-emoji-picker { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; width: 268px; box-sizing: border-box; max-height: 320px; overflow-y: auto; }
+.rich-emoji-item { background: transparent; border: 0; font-size: 18px; border-radius: 6px; cursor: pointer; height: 30px; width: 100%; min-width: 0; padding: 0; }
+.rich-emoji-item:hover { background: var(--hover, #3a3a40); }
+.rich-image-picker { display: flex; flex-direction: column; gap: 4px; width: 300px; max-height: 300px; overflow-y: auto; }
+.rich-image-picker-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink, #eaeaea); cursor: pointer; text-align: left; font: inherit; font-size: 13px; }
+.rich-image-picker-item:hover { background: var(--hover, #3a3a40); }
+.rich-image-picker-item img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; flex: none; }
+.rich-image-picker-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rich-embed { margin: 12px 0; }
+.rich-embed-frame { display: block; width: 100%; height: 315px; border: 0; border-radius: 8px; }
+.rich-embed-frame.rich-embed-audio { height: 152px; }
+.rich-embed-video, .rich-embed-audio { display: block; width: 100%; border-radius: 8px; }
+.rich-embed-link { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--line, #3a3a3a); border-radius: 8px; cursor: pointer; }
+.rich-embed-link span { color: var(--muted, #aaa); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rich-embed-bar, .rich-embed-input { display: flex; align-items: center; gap: 6px; }
+.rich-embed-bar select { font: inherit; font-size: 13px; }
+.rich-embed-url { width: 320px; padding: 4px 8px; border: 1px solid var(--line, #3a3a3a); border-radius: 6px; background: var(--raised, #26262a); color: var(--ink, #eaeaea); font: inherit; font-size: 13px; }
+.rich-image-picker-empty { padding: 8px; color: var(--muted, #aaa); font-size: 13px; }
+.rich-image-picker-close { align-self: flex-end; border: 0; background: transparent; color: var(--muted, #aaa); cursor: pointer; font-size: 16px; }
+.rich-table-handle { border: 0; border-radius: 4px; background: color-mix(in srgb, var(--muted, #888) 40%, transparent); cursor: pointer; z-index: 70; }
+.rich-table-handle:hover { background: var(--blue, #4f7cff); }
+/* Alças de redimensionar ficam invisíveis até o mouse passar por elas (sem marcar as bordas da tabela). */
+.rich-table-resize { z-index: 68; background: transparent; touch-action: none; }
+.rich-table-resize-col { cursor: col-resize; }
+.rich-table-resize-row { cursor: row-resize; }
+.rich-table-resize:hover { background: color-mix(in srgb, var(--blue, #4f7cff) 45%, transparent); }
+.rich-block-grip { background: transparent; border: 0; color: var(--muted, #888); cursor: grab; font-size: 14px; z-index: 70; }
+.rich-block-grip:active { cursor: grabbing; }
+.rich-drop-line { z-index: 75; height: 2px; margin-top: -1px; border-radius: 2px; background: var(--blue, #4f7cff); pointer-events: none; }
+.rich-block-menu-sep { height: 1px; margin: 4px 6px; background: var(--line, #444); }
+.rich-editor-wrap { height: 100%; overflow: auto; }
+.rich-figure-toolbar { z-index: 80; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line, #444); border-radius: 10px; background: var(--panel, #2a2a2e); box-shadow: 0 8px 24px #0007; font-size: 12px; color: var(--muted, #bbb); }
+.rich-figure-toolbar input[type="number"] { width: 46px; }
+.rich-figure-title-input { width: 180px; padding: 4px 8px; border: 1px solid var(--line, #3a3a3a); border-radius: 6px; background: var(--raised, #26262a); color: var(--ink, #eaeaea); font: inherit; font-size: 13px; }
+.rich-figure-toolbar .rich-figure-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; padding: 0; }
+.rich-figure-toolbar .rich-figure-icon-button .rich-menu-icon { width: 17px; height: 17px; flex: 0 0 17px; }
+.rich-figure-toolbar .rich-figure-icon-button[aria-pressed="true"] { background: var(--accent-soft, #3e63dd33); color: var(--ink, #eee); }
+.rich-figure-toolbar label.rich-figure-icon-button { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 4px; }
+.rich-figure-toolbar label.rich-figure-icon-button input { width: 96px; }
+/* Seleção: o destaque nativo fica invisível (ele pinta células inteiras de tabela); o editor desenha o seu. */
+.rich-editor ::selection { background: transparent; }
+.rich-selection-rect { background: var(--selection-bg, rgba(62, 99, 221, 0.35)); pointer-events: none; z-index: 5; border-radius: 2px; }
+.rich-inline-math { font-family: "Latin Modern Math", "Cambria Math", Georgia, serif; font-style: italic; padding: 0 3px; border-radius: 4px; background: var(--math-bg, #3e63dd1f); }
+.rich-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rich-figure-toolbar button { background: transparent; border: 0; color: var(--ink, #eee); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.rich-figure-resize { z-index: 79; width: 14px; height: 14px; border-radius: 3px; background: var(--blue, #4f7cff); cursor: nwse-resize; }
+.rich-crop-area { z-index: 78; pointer-events: none; border: 1.5px dashed var(--blue, #4f7cff); background: color-mix(in srgb, var(--blue, #4f7cff) 12%, transparent); }
+.rich-crop-handle { z-index: 79; background: var(--blue, #4f7cff); border-radius: 4px; }
+.rich-slash-item.is-active { background: var(--hover, #3a3a40); }
+.rich-figure-resize-right, .rich-figure-resize-left { cursor: ew-resize; border-radius: 3px; }
+.rich-figure-resize-corner { cursor: nwse-resize; }
+.rich-editor-layout { display: flex; height: 100%; min-height: 0; }
+.rich-outline { flex: 0 0 200px; overflow: auto; border-right: 1px solid var(--line, #333); padding: 12px 10px; font-size: 13px; }
+.rich-outline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; color: var(--muted, #888); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.rich-outline-header button, .rich-outline-open { background: transparent; border: 0; color: var(--muted, #888); cursor: pointer; font-size: 14px; }
+.rich-outline-open { align-self: flex-start; margin: 12px 6px; }
+.rich-outline-row { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 4px 6px; color: var(--ink, #ddd); border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rich-outline-row:hover { background: var(--hover, #3a3a40); }
+.rich-editor-wrap { flex: 1; min-width: 0; }
+.markdown-figure-card { padding: 14px; border: 1px solid var(--line, #444); border-radius: 14px; background: var(--raised, #26262a); box-shadow: 0 6px 18px #0005; }
+.markdown-figure-card img { border-radius: 8px; }
+
+/* Imagem em card: parece uma foto impressa, com a parte de baixo um pouco maior. */
+.markdown-figure-card { display: block; width: fit-content; margin: 16px auto; padding: 14px 14px 46px; background: #ffffff; border: 0; border-radius: 4px; box-shadow: 0 6px 18px #0006; }
+.markdown-figure-card img { display: block; margin: 0 auto; max-width: none; border-radius: 0; }
+figure[data-block].markdown-figure-card figcaption { margin-top: 12px; color: #000; font-size: 22px; font-weight: 700; text-align: center; min-height: 1.4em; }
+figure[data-block].markdown-figure-card figcaption[hidden] { display: block; visibility: hidden; }
+.rich-action-panel { z-index: 80; display: flex; flex-direction: column; gap: 6px; width: 280px; padding: 10px; border: 1px solid var(--line, #444); border-radius: 10px; background: var(--panel, #2a2a2e); box-shadow: 0 8px 24px #0007; font-size: 12px; color: var(--muted, #bbb); }
+.rich-action-panel label { display: flex; flex-direction: column; gap: 3px; }
+.rich-action-panel input { height: 26px; padding: 0 8px; border: 1px solid var(--line, #444); border-radius: 6px; background: var(--raised, #26262a); color: var(--ink, #eee); }
+.rich-reminder-banner { position: fixed; top: 12px; right: 12px; z-index: 90; display: flex; flex-direction: column; gap: 6px; }
+.rich-reminder-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line, #444); border-radius: 10px; background: var(--panel, #2a2a2e); box-shadow: 0 8px 24px #0007; color: var(--ink, #eee); font-size: 12px; }
+.rich-reminder-item small { color: var(--muted, #aaa); }
+.rich-reminder-item button { border: 0; background: transparent; color: var(--muted, #aaa); cursor: pointer; font-size: 14px; }
+
+/* Lembrete em card: bloco com cor de destaque, ícone, mensagem grande e data. */
+.rich-editor-layout[data-reminder-style="card"] .rich-atom-reminder {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 18px;
+  border: 0;
+  border-left: 6px solid var(--rich-reminder-color, #3e63dd);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--rich-reminder-color, #3e63dd) 10%, var(--panel, #2a2a2e));
+  box-shadow: 0 6px 18px #0005;
+  color: var(--ink, #eee);
+}
+.rich-editor-layout[data-reminder-style="card"] .rich-reminder-message {
+  font-family: var(--rich-reminder-font, inherit);
+  font-size: 19px;
+  font-weight: 650;
+}
+/* Lembrete em linha: uma linha só, com a cor como filete. */
+.rich-editor-layout[data-reminder-style="inline"] .rich-atom-reminder {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 0;
+  border-left: 3px solid var(--rich-reminder-color, #3e63dd);
+  border-radius: 0;
+  background: none;
+  color: var(--ink, #eee);
+}
+.rich-editor-layout[data-reminder-style="inline"] .rich-reminder-message {
+  font-family: var(--rich-reminder-font, inherit);
+  font-size: 16px;
+}
+.rich-reminder-date { color: var(--rich-reminder-color, #3e63dd); font-size: 13px; }
+.rich-reminder-icon { font-size: 18px; }
+
+/* Aba de configurações dos lembretes. */
+.reminder-settings { display: flex; flex-direction: column; gap: 14px; }
+.reminder-style-options,
+.reminder-color-options,
+.reminder-sound-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reminder-style-options button,
+.reminder-sound-controls button,
+.reminder-import { padding: 6px 12px; border: 1px solid var(--line, #444); border-radius: 8px; background: var(--raised, #26262a); color: var(--ink, #eee); cursor: pointer; font-size: 12px; }
+.reminder-style-options button[aria-pressed="true"] { border-color: var(--blue, #4f7cff); background: color-mix(in srgb, var(--blue, #4f7cff) 18%, transparent); }
+.reminder-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.reminder-color[aria-pressed="true"] { border-color: var(--ink, #fff); }
+.reminder-error { color: #e5484d; font-size: 12px; margin: 0; }
+
+/* Formulário da aba Lembretes: seções, rótulos e controles alinhados. */
+.reminder-settings { display: flex; flex-direction: column; gap: 22px; }
+.reminder-section { display: flex; flex-direction: column; gap: 10px; }
+.reminder-section h4 { margin: 0; color: var(--muted, #999); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.reminder-field { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px; }
+.reminder-field > label, .reminder-field > span { color: var(--ink, #ddd); font-size: 13px; }
+.reminder-row, .reminder-swatches, .reminder-segmented { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reminder-field select { height: 30px; min-width: 200px; padding: 0 8px; border: 1px solid var(--line, #444); border-radius: 8px; background: var(--raised, #26262a); color: var(--ink, #eee); font-size: 13px; }
+.reminder-button { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--line, #444); border-radius: 8px; background: var(--raised, #26262a); color: var(--ink, #eee); font-size: 13px; cursor: pointer; }
+.reminder-button:disabled { opacity: 0.45; cursor: default; }
+.reminder-segmented button { height: 30px; padding: 0 16px; border: 1px solid var(--line, #444); border-radius: 8px; background: var(--raised, #26262a); color: var(--ink, #eee); font-size: 13px; cursor: pointer; }
+.reminder-segmented button[aria-pressed="true"] { border-color: var(--blue, #4f7cff); background: color-mix(in srgb, var(--blue, #4f7cff) 18%, transparent); }
+.reminder-swatches .reminder-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.reminder-swatches .reminder-color[aria-pressed="true"] { border-color: var(--ink, #fff); }
+.reminder-swatches input[type="color"] { width: 30px; height: 30px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.reminder-hint { margin: 0; color: var(--muted, #888); font-size: 12px; grid-column: 2; }
+.reminder-section > .reminder-hint { grid-column: auto; }
+.reminder-notice { margin: 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #46a758 18%, transparent); color: var(--ink, #eee); font-size: 13px; }
+.reminder-error { margin: 0; color: #e5484d; font-size: 12px; grid-column: 2; }
+.reminder-preview { height: auto; min-height: 0; padding: 14px; border-radius: 12px; background: var(--raised, #26262a); }
+.reminder-preview .rich-atom-reminder { margin: 0; }
+
+/* Aviso de lembrete vencido: segue o estilo, a fonte e a cor escolhidos nas configurações. */
+.rich-reminder-banner[data-reminder-style="card"] .rich-reminder-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 260px;
+  padding: 14px 16px;
+  border: 0;
+  border-left: 6px solid var(--rich-reminder-color, #3e63dd);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--rich-reminder-color, #3e63dd) 12%, var(--panel, #2a2a2e));
+}
+.rich-reminder-banner[data-reminder-style="card"] .rich-reminder-message { font-family: var(--rich-reminder-font, inherit); font-size: 17px; font-weight: 650; }
+.rich-reminder-banner[data-reminder-style="inline"] .rich-reminder-item {
+  padding: 6px 12px;
+  border: 0;
+  border-left: 3px solid var(--rich-reminder-color, #3e63dd);
+  border-radius: 0;
+  background: var(--panel, #2a2a2e);
+}
+.rich-reminder-banner[data-reminder-style="inline"] .rich-reminder-message { font-family: var(--rich-reminder-font, inherit); font-size: 14px; }
+.rich-reminder-banner .rich-reminder-date { color: var(--rich-reminder-color, #3e63dd); font-size: 12px; }
+.rich-block-menu { font-size: 13px; line-height: 1.25; min-width: 200px; overflow: auto; padding: 4px; }
+.rich-block-menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; font-size: 13px; line-height: 1.25; }
+.rich-menu-icon { display: inline-grid; place-items: center; width: 20px; flex: 0 0 20px; color: var(--muted, #aaa); font-size: 12px; font-weight: 600; }
+.rich-block-menu-sep { height: 1px; margin: 4px 6px; background: var(--line, #3a3a3a); }
+.rich-menu-icon { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--muted, #aaa); }
+.rich-block-menu button:hover .rich-menu-icon { color: var(--ink, #eee); }
+/* Item da formatação atual do bloco: destaque e check à direita. */
+.rich-block-menu button.is-current { color: var(--blue, #4f7cff); font-weight: 600; }
+.rich-block-menu button.is-current::after { content: "✓"; margin-left: auto; }
+.rich-block-menu-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.rich-block-menu .rich-block-menu-bar button { width: auto; justify-content: center; padding: 4px 0; font-size: 12px; font-weight: 600; }
+.rich-block-menu .rich-block-menu-bar button.is-current::after { content: none; }
+.rich-toolbar-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line, #444); align-self: center; }
+.rich-link-input { width: 200px; height: 26px; padding: 0 8px; border: 1px solid var(--line, #444); border-radius: 6px; background: var(--raised, #26262a); color: var(--ink, #eee); font-size: 12px; }
+.rich-color-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.rich-color-row { display: flex; align-items: center; gap: 4px; padding-left: 4px; }
+.rich-color-swatch { width: 18px; height: 18px; border-radius: 50%; border: 0; cursor: pointer; padding: 0; }
+.rich-selection-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--panel, #2a2a2e); border: 1px solid var(--line, #444); border-radius: 10px; box-shadow: 0 8px 24px #0007; z-index: 80; }
+.rich-selection-toolbar .rich-toolbar-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: var(--muted, #aaa); }
+.rich-selection-toolbar .rich-toolbar-btn:hover { background: var(--hover, #3a3a40); color: var(--ink, #eee); }
+.rich-selection-toolbar .rich-menu-icon { width: 17px; height: 17px; }
+.rich-selection-toolbar .rich-color-swatch { width: 18px; height: 18px; }
+.rich-selection-toolbar .rich-toolbar-sep { height: 18px; margin: 0 3px; }
+
+/* Menu da alça: submenus abrem ao passar o mouse; o menu não corta os submenus. */
+.rich-block-menu { overflow: visible; }
+.rich-block-menu-item { position: relative; }
+.rich-block-menu-item > button { position: relative; }
+.rich-menu-arrow { margin-left: auto; color: var(--muted, #aaa); }
+.rich-block-submenu { display: none; position: absolute; left: 100%; top: -4px; z-index: 81; min-width: 190px; padding: 4px; background: var(--panel, #2a2a2e); border: 1px solid var(--line, #444); border-radius: 10px; box-shadow: 0 12px 32px #0008; }
+.rich-block-submenu-wide { min-width: 220px; }
+.rich-block-menu-item:hover > .rich-block-submenu,
+.rich-block-menu-item:focus-within > .rich-block-submenu { display: flex; flex-direction: column; }
+.rich-menu-label { padding: 6px 10px 2px; color: var(--muted, #aaa); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.rich-menu-swatches { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 10px 8px; }
+.rich-menu-swatches .rich-color-swatch { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line, #555); padding: 0; }
+.rich-block-menu-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 2px 2px 4px; }
+.rich-block-menu .rich-block-menu-bar button { width: auto; justify-content: center; padding: 5px 0; font-size: 13px; font-weight: 600; }
+.rich-block-menu .rich-block-menu-bar button.is-current { color: var(--blue, #4f7cff); background: var(--selected, #2b3350); }
+.rich-table-grid { display: grid; grid-template-columns: repeat(8, 16px); gap: 3px; padding: 6px 10px 8px; }
+.rich-table-grid button { width: 16px; height: 16px; padding: 0; border: 1px solid var(--line, #555); border-radius: 2px; background: transparent; }
+.rich-table-grid button.is-on { background: var(--blue, #4f7cff); border-color: var(--blue, #4f7cff); }
+.rich-menu-tip { position: fixed; z-index: 90; transform: translateX(-50%); pointer-events: none; padding: 4px 8px; border-radius: 6px; background: #111; color: #eee; font-size: 12px; white-space: nowrap; }
+
+/* Menu "/": mesmo desenho do menu "Adicionar abaixo" (faixa de símbolos, linhas com ícone). */
+.rich-slash-menu.rich-block-menu { width: 260px; max-height: 420px; overflow: auto; }
+.rich-slash-menu button.is-active { background: var(--hover, #3a3a40); }
+.rich-slash-glyph { display: inline-block; width: 18px; text-align: center; }
+
+/* Menus de bloco e "/": botões não herdam a fonte sozinhos; usam a fonte da interface do app. */
+.rich-block-menu,
+.rich-block-menu button,
+.rich-slash-menu,
+.rich-slash-menu button { font-family: var(--agork-font-family, "Fira Sans", sans-serif); }
