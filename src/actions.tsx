@@ -59,7 +59,7 @@ export function ActionPanel({
     return () => document.removeEventListener("mousedown", onDown);
   }, [onClose]);
 
-  if (!atom || (atom.type !== "button" && atom.type !== "docLink" && atom.type !== "reminder")) return null;
+  if (!atom || (atom.type !== "button" && atom.type !== "docLink" && atom.type !== "reminder" && atom.type !== "math")) return null;
 
   const apply = () => {
     const patch: Record<string, string> = {};
@@ -105,9 +105,11 @@ export function ActionPanel({
       {atom.type === "reminder" && (
         <>
           {field("at", t("Data e hora", "Date and time"), { type: "datetime-local" })}
-          {field("message", t("Mensagem", "Message"))}
+          {field("message", t("Título", "Title"))}
+          {field("emoji", t("Emoji", "Emoji"), { maxLength: 8 })}
         </>
       )}
+      {atom.type === "math" && field("latex", t("Equação (LaTeX)", "Equation (LaTeX)"), { autoFocus: true })}
       <div className="rich-action-buttons">
         <button type="button" onClick={onClose}>{t("Cancelar", "Cancel")}</button>
         <button type="button" className="rich-action-apply" onClick={apply}>{t("Aplicar", "Apply")}</button>

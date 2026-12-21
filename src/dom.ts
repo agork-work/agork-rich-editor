@@ -7,7 +7,7 @@ import { VARIABLE_TOKEN } from "./variables";
 // Cada bloco vira um elemento com data-block="índice". O texto de um bloco é a soma dos nós de
 // texto dentro dele, então a posição de caractere é contada sobre esses nós.
 
-const TAG_FOR: Record<string, string> = { paragraph: "p", divider: "hr" };
+const TAG_FOR: Record<string, string> = { paragraph: "p", divider: "hr", code: "pre" };
 
 function wrapMark(element: HTMLElement, mark: Mark): HTMLElement {
   switch (mark.type) {
@@ -176,7 +176,7 @@ function atomElement(block: TextBlock, index: number): HTMLElement {
     // Lembrete: o mesmo bloco vira card ou linha só pelo CSS (ver reminderStyle no editor).
     const icon = document.createElement("span");
     icon.className = "rich-reminder-icon";
-    icon.textContent = "⏰";
+    icon.textContent = String(a.emoji ?? "⏰");
     const message = document.createElement("span");
     message.className = "rich-reminder-message";
     message.textContent = String(a.message ?? "");
@@ -194,6 +194,10 @@ function blockElement(block: TextBlock, index: number): HTMLElement {
   const tag = TAG_FOR[block.kind] ?? (block.kind === "heading" ? `h${block.level ?? 1}` : "p");
   const el = document.createElement(tag);
   el.setAttribute("data-block", String(index));
+  if (block.kind === "code") {
+    el.className = "rich-code-block";
+    if (block.language) el.setAttribute("data-language", block.language);
+  }
   if (block.list) el.setAttribute("data-list", block.list.type);
   if (block.list?.type === "task") el.setAttribute("data-checked", String(Boolean(block.list.checked)));
   if (block.quote) el.setAttribute("data-quote", "true");
@@ -210,6 +214,9 @@ function blockElement(block: TextBlock, index: number): HTMLElement {
     return el;
   }
   for (const run of block.runs) el.appendChild(runNode(run));
+  if (block.kind === "code" && blockText(block).endsWith("\n")) {
+    el.appendChild(document.createElement("br"));
+  }
   return el;
 }
 

@@ -1,4 +1,4 @@
-import { listNumbers, type Doc, type TextBlock } from "./model";
+import { blockText, listNumbers, type Doc, type TextBlock } from "./model";
 import { parseBlock, parseHtmlTable, parseTable, serializeBlock, serializeInline, serializeTable } from "./markdown";
 import { parseAtom } from "./atoms";
 
@@ -76,6 +76,11 @@ export function serializeBlocks(blocks: TextBlock[]): string {
       i = j;
     } else if (block.kind === "divider") {
       parts.push("---");
+      i += 1;
+    } else if (block.kind === "code") {
+      const fence = "```";
+      const lang = block.language ?? "";
+      parts.push(`${fence}${lang}\n${blockText(block)}\n${fence}`);
       i += 1;
     } else {
       parts.push(serializeBlock(block));
@@ -173,6 +178,27 @@ export function parseDocument(markdown: string): Doc {
     while (i < markdown.length && /\s/.test(markdown[i])) i += 1;
     if (i >= markdown.length) break;
     const rest = markdown.slice(i);
+    if (rest.startsWith("```")) {
+      const firstNewline = rest.indexOf("\n");
+      if (firstNewline >= 0) {
+        const lang = rest.slice(3, firstNewline).trim();
+        const closeIndex = rest.indexOf("\n```", firstNewline);
+        const bodyEnd = closeIndex >= 0 ? closeIndex : rest.length;
+        const code = rest.slice(firstNewline + 1, bodyEnd);
+        blocks.push({
+          kind: "code",
+          ...(lang ? { language: lang } : {}),
+          runs: code ? [{ text: code, marks: [] }] : [],
+        });
+        if (closeIndex >= 0) {
+          const afterFence = rest.indexOf("\n", closeIndex + 4);
+          i += afterFence >= 0 ? afterFence + 1 : rest.length;
+        } else {
+          i = markdown.length;
+        }
+        continue;
+      }
+    }
     const callout = rest.match(/^<div class="markdown-callout"[^>]*>/);
     const columns = rest.match(/^<div class="markdown-columns">/);
     if (callout || columns) {

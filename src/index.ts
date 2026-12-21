@@ -4,6 +4,7 @@ export { readVariables, writeVariables, resolveVariables, splitFrontMatter, VARI
 export { RichEditor } from "./editor";
 export { applyRichCommand, insertFigure } from "./richCommands";
 export { parseDocument, serializeDocument } from "./document";
+export { htmlOfDoc } from "./dom";
 export { ReminderSettings } from "./ReminderSettings";
 export { DEFAULT_REMINDER_PREFS, loadReminderPrefs, saveReminderPrefs, sanitizeReminderPrefs, type ReminderPrefs } from "./reminders";
 export { ReminderBanner } from "./actions";

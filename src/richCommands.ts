@@ -9,14 +9,17 @@ import { insertAtomAfterCaret, insertBlockAfterCaret, insertTable, patchBlocks, 
 const MARK_KINDS: Record<string, Mark> = {
   bold: { type: "bold" },
   italic: { type: "italic" },
+  underline: { type: "underline" },
   strike: { type: "strike" },
   highlight: { type: "highlight" },
   subscript: { type: "subscript" },
   superscript: { type: "superscript" },
   code: { type: "code" },
+  math: { type: "math" },
 };
 
 export function applyRichCommand(kind: string, editor: RichEditor): boolean {
+  editor.syncSelection();
   if (kind in MARK_KINDS) {
     editor.dispatch(toggleMark(editor.state, MARK_KINDS[kind]));
     return true;
@@ -31,6 +34,21 @@ export function applyRichCommand(kind: string, editor: RichEditor): boolean {
       return true;
     case "heading-3":
       editor.dispatch(patchBlocks(editor.state, { kind: "heading", level: 3 }));
+      return true;
+    case "heading-4":
+      editor.dispatch(patchBlocks(editor.state, { kind: "heading", level: 4 }));
+      return true;
+    case "heading-5":
+      editor.dispatch(patchBlocks(editor.state, { kind: "heading", level: 5 }));
+      return true;
+    case "align-left":
+      editor.dispatch(patchBlocks(editor.state, { align: "left" }));
+      return true;
+    case "align-center":
+      editor.dispatch(patchBlocks(editor.state, { align: "center" }));
+      return true;
+    case "align-right":
+      editor.dispatch(patchBlocks(editor.state, { align: "right" }));
       return true;
     case "quote":
       editor.dispatch(patchBlocks(editor.state, { quote: true }));
@@ -53,20 +71,29 @@ export function applyRichCommand(kind: string, editor: RichEditor): boolean {
       return true;
     }
     case "paragraph":
-      editor.dispatch(patchBlocks(editor.state, { kind: "paragraph", level: undefined }));
+      editor.dispatch(patchBlocks(editor.state, { kind: "paragraph", level: undefined, language: undefined }));
       return true;
+    case "code-block": {
+      const current = editor.state.doc.blocks[editor.state.selection.anchor.block];
+      if (current?.kind === "code") {
+        editor.dispatch(patchBlocks(editor.state, { kind: "paragraph", language: undefined }));
+      } else {
+        editor.dispatch(patchBlocks(editor.state, { kind: "code", level: undefined }));
+      }
+      return true;
+    }
     case "callout":
       editor.dispatch(patchBlocks(editor.state, { callout: { emoji: "💡" } }));
       return true;
     // Itens do menu "/" que abrem um seletor ou um campo: o editor escuta os mesmos eventos.
     case "emoji":
-      window.dispatchEvent(new CustomEvent("rich-editor:emoji"));
+      editor.dom?.dispatchEvent(new CustomEvent("rich-editor:emoji"));
       return true;
     case "embed":
-      window.dispatchEvent(new CustomEvent("rich-editor:embed"));
+      editor.dom?.dispatchEvent(new CustomEvent("rich-editor:embed"));
       return true;
     case "image-caption":
-      window.dispatchEvent(new CustomEvent("rich-editor:image"));
+      editor.dom?.dispatchEvent(new CustomEvent("rich-editor:image"));
       return true;
     case "button":
       editor.dispatch(insertAtomAfterCaret(editor.state, { type: "button", attrs: { label: "Botão", href: "https://" } }));

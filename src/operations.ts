@@ -38,6 +38,32 @@ import {
 
 const HISTORY_LIMIT = 200;
 
+type GraphemeSegmenter = { segment: (input: string) => Iterable<{ segment: string; index: number }> };
+const Segmenter = (Intl as unknown as {
+  Segmenter?: new (locale?: string, options?: { granularity: "grapheme" }) => GraphemeSegmenter;
+}).Segmenter;
+
+function previousGraphemeStart(text: string, offset: number): number {
+  const prefix = text.slice(0, offset);
+  if (Segmenter) {
+    let start = 0;
+    for (const part of new Segmenter(undefined, { granularity: "grapheme" }).segment(prefix)) start = part.index;
+    return start;
+  }
+  const codePoint = prefix.codePointAt(prefix.length - 1);
+  return Math.max(0, prefix.length - (codePoint !== undefined && codePoint > 0xffff ? 2 : 1));
+}
+
+function nextGraphemeEnd(text: string, offset: number): number {
+  const suffix = text.slice(offset);
+  if (Segmenter) {
+    const first = new Segmenter(undefined, { granularity: "grapheme" }).segment(suffix)[Symbol.iterator]().next();
+    if (!first.done) return offset + first.value.segment.length;
+  }
+  const codePoint = suffix.codePointAt(0);
+  return offset + (codePoint !== undefined && codePoint > 0xffff ? 2 : 1);
+}
+
 function commit(state: EditorState, doc: Doc, selection: Selection, typing = false): EditorState {
   // Digitação seguida continua o mesmo passo de desfazer; outras operações abrem um novo.
   const continues = typing && state.coalesce;
@@ -124,6 +150,15 @@ export function splitBlock(state: EditorState): EditorState {
   const { doc, at } = deleteRange(state.doc, state.selection);
   const block = doc.blocks[at.block];
   const length = blockText(block).length;
+  if (block.kind === "code") {
+    const runs = normalizeRuns([
+      ...sliceRuns(block.runs, 0, at.offset),
+      { text: "\n", marks: [] },
+      ...sliceRuns(block.runs, at.offset, length),
+    ]);
+    const nextDoc = setBlocks(doc, at.block, [{ ...block, runs }]);
+    return commit(state, nextDoc, caret(point(at.block, at.offset + 1)));
+  }
   const head: TextBlock = { ...block, runs: sliceRuns(block.runs, 0, at.offset) };
   // Título e tipos de lista voltam a parágrafo ao dividir; o resto continua do mesmo tipo.
   // O novo bloco continua o mesmo contêiner (item de lista, citação, callout ou coluna).
@@ -140,8 +175,9 @@ export function deleteBackward(state: EditorState): EditorState {
   const { block, offset } = state.selection.anchor;
   if (offset > 0) {
     const current = state.doc.blocks[block];
-    const runs = normalizeRuns([...sliceRuns(current.runs, 0, offset - 1), ...sliceRuns(current.runs, offset, blockText(current).length)]);
-    return commit(state, setBlocks(state.doc, block, [{ ...current, runs }]), caret(point(block, offset - 1)));
+    const start = previousGraphemeStart(blockText(current), offset);
+    const runs = normalizeRuns([...sliceRuns(current.runs, 0, start), ...sliceRuns(current.runs, offset, blockText(current).length)]);
+    return commit(state, setBlocks(state.doc, block, [{ ...current, runs }]), caret(point(block, start)));
   }
   // No início de um item de lista ou citação, Backspace tira o bloco do contêiner (não junta).
   // Dentro de um callout, Backspace no início de uma linha junta com a linha de cima (como num texto);
@@ -175,7 +211,8 @@ export function deleteForward(state: EditorState): EditorState {
   const { block, offset } = state.selection.anchor;
   const current = state.doc.blocks[block];
   if (offset < blockText(current).length) {
-    const runs = normalizeRuns([...sliceRuns(current.runs, 0, offset), ...sliceRuns(current.runs, offset + 1, blockText(current).length)]);
+    const end = nextGraphemeEnd(blockText(current), offset);
+    const runs = normalizeRuns([...sliceRuns(current.runs, 0, offset), ...sliceRuns(current.runs, end, blockText(current).length)]);
     return commit(state, setBlocks(state.doc, block, [{ ...current, runs }]), caret(point(block, offset)));
   }
   if (block >= state.doc.blocks.length - 1) return state;

@@ -1,6 +1,6 @@
-import { renderDoc, domToPosition, positionToDom, setImageSource } from "./dom";
+import { renderDoc, domToPosition, positionToDom, setImageSource, htmlOfDoc } from "./dom";
 import { parseDocument, serializeDocument } from "./document";
-import { createState, type EditorState, type Selection } from "./model";
+import { blockText, createState, isCollapsed, orderedRange, sliceRuns, type Doc, type EditorState, type Selection, type TextBlock } from "./model";
 import { applyMarkdownShortcut, deleteBackward, deleteForward, deleteToLineStart, indentListItem, insertBlocks, insertText, redo, selectAll, splitBlock, toggleMark, undo } from "./operations";
 
 // Controlador da edição. O navegador cuida só do caret e da seleção; o texto é sempre do modelo.
@@ -31,6 +31,7 @@ export class RichEditor {
     root.setAttribute("aria-multiline", "true");
     root.addEventListener("beforeinput", this.onBeforeInput);
     root.addEventListener("keydown", this.onKeyDown);
+    root.addEventListener("copy", this.onCopy);
     root.addEventListener("paste", this.onPaste);
     root.addEventListener("compositionstart", this.onCompositionStart);
     root.addEventListener("compositionend", this.onCompositionEnd);
@@ -42,6 +43,7 @@ export class RichEditor {
     if (this.root) {
       this.root.removeEventListener("beforeinput", this.onBeforeInput);
       this.root.removeEventListener("keydown", this.onKeyDown);
+      this.root.removeEventListener("copy", this.onCopy);
       this.root.removeEventListener("paste", this.onPaste);
       this.root.removeEventListener("compositionstart", this.onCompositionStart);
       this.root.removeEventListener("compositionend", this.onCompositionEnd);
@@ -60,8 +62,18 @@ export class RichEditor {
     return this.root !== null && document.activeElement === this.root;
   }
 
+  get dom(): HTMLElement | null {
+    return this.root;
+  }
+
   contains(node: EventTarget | null): boolean {
     return this.root !== null && node instanceof Node && this.root.contains(node);
+  }
+
+  // Captura o cursor/trecho do DOM antes de um comando disparado fora da área editável
+  // (por exemplo, pela barra de ferramentas).
+  syncSelection(): void {
+    this.onSelectionChange();
   }
 
   undo(): void {
@@ -154,6 +166,9 @@ export class RichEditor {
 
   private onBeforeInput = (event: Event): void => {
     const input = event as InputEvent;
+    // Durante a composição (acentos com tecla morta, IME) o navegador monta o texto no DOM.
+    // Cancelar aqui quebra o acento; o texto final entra em compositionend.
+    if (input.isComposing || input.inputType === "insertCompositionText") return;
     input.preventDefault();
     const data = input.data ?? input.dataTransfer?.getData("text/plain") ?? "";
     switch (input.inputType) {
@@ -165,9 +180,6 @@ export class RichEditor {
           this.dispatch(insertText(this.state, data));
           if (data === " ") this.dispatch(applyMarkdownShortcut(this.state));
         }
-        return;
-      case "insertCompositionText":
-        // Durante a composição nada entra ainda (ex.: o ´ de um acento antes da vogal).
         return;
       case "insertParagraph":
       case "insertLineBreak":
@@ -252,6 +264,20 @@ export class RichEditor {
     window.setTimeout(() => { this.composed = null; }, 0);
   };
 
+  // Copiar: envia Markdown limpo em text/plain e HTML semântico sem cores/fontes inline em text/html.
+  private onCopy = (event: ClipboardEvent): void => {
+    this.syncSelection();
+    if (isCollapsed(this.state.selection) || !event.clipboardData) return;
+    const { start, end } = orderedRange(this.state.selection);
+    const slice = selectedDoc(this.state.doc, start, end);
+    const singleCode = start.block === end.block && slice.blocks.length === 1 && slice.blocks[0].kind === "code";
+    const plain = singleCode ? blockText(slice.blocks[0]) : serializeDocument(slice);
+    const html = cleanHtmlForCopy(htmlOfDoc(slice));
+    event.clipboardData.setData("text/plain", plain);
+    event.clipboardData.setData("text/html", html);
+    event.preventDefault();
+  };
+
   // Colar texto: cada linha vira um parágrafo, sem formatação do que foi copiado.
   private onPaste = (event: ClipboardEvent): void => {
     const text = event.clipboardData?.getData("text/plain");
@@ -262,6 +288,11 @@ export class RichEditor {
 
   // Cola um texto no cursor (também usado pelo menu do botão direito).
   pasteText(text: string): void {
+    const current = this.state.doc.blocks[this.state.selection.anchor.block];
+    if (current?.kind === "code") {
+      this.dispatch(insertText(this.state, text.replace(/\r\n?/g, "\n")));
+      return;
+    }
     // Texto com sintaxe de Markdown (ex.: copiado de um bloco do próprio editor) vira blocos com formato.
     if (looksLikeMarkdown(text)) {
       this.dispatch(insertBlocks(this.state, parseDocument(text).blocks));
@@ -280,4 +311,27 @@ export class RichEditor {
 // Texto que parece Markdown: títulos, listas, citações, tabelas, negrito, links e blocos de ação.
 export function looksLikeMarkdown(text: string): boolean {
   return /(\*\*|~~|`|\]\(|^#{1,5} |^[-*] |^\d+\. |^> |^\| |<div|<figure|<u>|<mark>|^\$\$)/m.test(text);
+}
+
+function selectedDoc(doc: Doc, start: { block: number; offset: number }, end: { block: number; offset: number }): Doc {
+  const blocks: TextBlock[] = [];
+  for (let i = start.block; i <= end.block && i < doc.blocks.length; i += 1) {
+    const block = doc.blocks[i];
+    const from = i === start.block ? start.offset : 0;
+    const to = i === end.block ? end.offset : blockText(block).length;
+    blocks.push({ ...block, runs: sliceRuns(block.runs, from, to) });
+  }
+  return { blocks: blocks.length ? blocks : [{ kind: "paragraph", runs: [] }] };
+}
+
+function cleanHtmlForCopy(html: string): string {
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  for (const el of box.querySelectorAll("*")) {
+    el.removeAttribute("style");
+    el.removeAttribute("class");
+    el.removeAttribute("data-block");
+    el.removeAttribute("contenteditable");
+  }
+  return box.innerHTML;
 }

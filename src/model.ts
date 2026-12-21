@@ -13,8 +13,9 @@ export type ListType = "bullet" | "ordered" | "task";
 // Blocos aninhados são atributos do bloco de texto: uma lista é um conjunto de blocos com o mesmo
 // atributo `list`; uma citação, `quote`; um callout, `callout`; uma coluna, `column`.
 export type TextBlock = {
-  kind: "paragraph" | "heading" | "divider" | "toc" | "atom";
+  kind: "paragraph" | "heading" | "divider" | "toc" | "atom" | "code";
   level?: number;
+  language?: string;
   runs: Run[];
   align?: string | null;
   indent?: number;

@@ -2,7 +2,8 @@ import "./rich.css";
 import { ActionPanel, ReminderBanner } from "./actions";
 import { replaceCapturedRange, selectedPlainText, type AiSelection } from "./aiEdit";
 import { DEFAULT_REMINDER_PREFS, type ReminderPrefs } from "./reminders";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { RichEditor } from "./editor";
 import { readVariables, splitFrontMatter } from "./variables";
 import { foldText } from "./text";
@@ -16,6 +17,7 @@ import { setMarkOfType, blockMarkdown, blockUnit, deleteInBlock, duplicateBlock,
 // Componente React do motor próprio: edição, menu "/" e barra de seleção.
 
 type Translate = (portuguese: string, english: string) => string;
+const localDateTime = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 type SlashItem = { label: string; icon: string; group: "basic" | "common"; run: (editor: RichEditor, query: { from: number; to: number }) => void };
 
@@ -37,23 +39,67 @@ const SLASH_ITEMS: SlashItem[] = [
       e.dispatch(insertBlockAfterCaret(e.state, { kind: "divider", runs: [] }, 0));
     } },
   // Comum: as linhas com ícone do menu "Adicionar abaixo" (tarefa, imagem, vídeo, tabela, botão...).
-  { label: "Imagem com legenda", icon: "image", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); window.dispatchEvent(new CustomEvent("rich-editor:image")); } },
+  { label: "Imagem com legenda", icon: "image", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:image")); } },
   // Abre um campo para colar o endereço (vídeo, áudio ou site); o bloco entra ao confirmar.
-  { label: "Vídeo ou arquivo", icon: "video", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); window.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
+  { label: "Vídeo ou arquivo", icon: "video", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
   { label: "Tabela", icon: "table", group: "common", run: (e, q) => {
       e.dispatch(deleteInBlock(e.state, q.from, q.to));
       e.dispatch(insertTable(e.state, 2, 2));
     } },
   { label: "Botão", icon: "button", group: "common", run: (e, q) => insertAtom(e, q, { type: "button", attrs: { label: "Botão", href: "https://" } }) },
   { label: "Link para arquivo", icon: "📄", group: "common", run: (e, q) => insertAtom(e, q, { type: "docLink", attrs: { label: "Abrir documento", path: "" } }) },
-  { label: "Lembrete", icon: "reminder", group: "common", run: (e, q) => insertAtom(e, q, { type: "reminder", attrs: { at: new Date(Date.now() + 3600000).toISOString().slice(0, 16), message: "Lembrete" } }) },
+  { label: "Lembrete", icon: "reminder", group: "common", run: (e, q) => insertAtom(e, q, { type: "reminder", attrs: { at: localDateTime(new Date(Date.now() + 3600000)), message: "Lembrete", emoji: "⏰" } }) },
   { label: "Equação", icon: "∑", group: "common", run: (e, q) => insertAtom(e, q, { type: "math", attrs: { latex: "x^2" } }) },
-  { label: "Link embutido", icon: "link", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); window.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
-  { label: "Emoji", icon: "😀", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); window.dispatchEvent(new CustomEvent("rich-editor:emoji")); } },
+  { label: "Link embutido", icon: "link", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
+  { label: "Emoji", icon: "😀", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:emoji")); } },
 ];
 
-// Emojis do seletor do menu "/".
-const EMOJI_CHOICES = ["😀", "😂", "😊", "😍", "🤔", "😎", "😢", "😡", "👍", "👏", "🙏", "🔥", "✨", "💡", "📌", "📝", "📅", "⏰", "✅", "❌", "⚠️", "❓", "🚀", "🎯", "📚", "💻", "📎", "🔗", "☕", "❤️"];
+// Bandeiras ISO 3166-1 alpha-2 mais as sequências regionais RGI especiais do Unicode.
+// Evita pares arbitrários de letras regionais que não correspondem a bandeiras e viram tofu.
+const FLAG_REGION_CODES = `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW AC CP DG EA EU IC TA UN XK`;
+
+// Conjunto Unicode suportado pelo runtime, mais bandeiras válidas e tons de pele compostos.
+const EMOJI_CHOICES = (() => {
+  const emoji = /^\p{Emoji}$/u;
+  const presentation = /^\p{Emoji_Presentation}$/u;
+  const modifierBase = /^\p{Emoji_Modifier_Base}$/u;
+  const modifier = /^\p{Emoji_Modifier}$/u;
+  const result = new Set<string>();
+  for (let cp = 0; cp <= 0x1faff; cp++) {
+    const char = String.fromCodePoint(cp);
+    if (emoji.test(char) && !modifier.test(char)) result.add(presentation.test(char) ? char : `${char}\uFE0F`);
+    if (modifierBase.test(char)) for (let tone = 0x1f3fb; tone <= 0x1f3ff; tone++) result.add(char + String.fromCodePoint(tone));
+  }
+  for (const code of FLAG_REGION_CODES.split(" ")) {
+    result.add(String.fromCodePoint(...Array.from(code, (letter) => 0x1f1e6 + letter.charCodeAt(0) - 65)));
+  }
+  for (const key of ["#", "*", ...Array.from({ length: 10 }, (_, i) => String(i))]) result.add(`${key}\uFE0F\u20E3`);
+  return [...result];
+})();
+
+function emojiCategory(emoji: string): string {
+  const cp = emoji.codePointAt(0) ?? 0;
+  if (cp >= 0x1f1e6 && cp <= 0x1f1ff) return "Bandeiras";
+  if (cp >= 0x1f600 && cp <= 0x1f64f) return "Carinhas";
+  if ((cp >= 0x1f466 && cp <= 0x1f9dd) || (cp >= 0x1f3fb && cp <= 0x1f3ff)) return "Pessoas";
+  if (cp >= 0x1f400 && cp <= 0x1f43f) return "Animais e natureza";
+  if (cp >= 0x1f330 && cp <= 0x1f37f) return "Comida e bebida";
+  if (cp >= 0x1f680 && cp <= 0x1f6ff) return "Viagem e lugares";
+  if (cp >= 0x1f300 && cp <= 0x1f5ff) return "Objetos e símbolos";
+  if (cp >= 0x1f900) return "Símbolos e outros";
+  return "Símbolos";
+}
+
+function groupEmojis(emojis: string[]): Array<[string, string[]]> {
+  const groups = new Map<string, string[]>();
+  for (const emoji of emojis) {
+    const category = emojiCategory(emoji);
+    const group = groups.get(category) ?? [];
+    group.push(emoji);
+    groups.set(category, group);
+  }
+  return [...groups.entries()];
+}
 
 // Insere um bloco atômico depois do bloco do cursor, depois de remover o "/termo".
 function insertAtom(editor: RichEditor, query: { from: number; to: number }, atom: NonNullable<import("./model").TextBlock["atom"]>) {
@@ -248,7 +294,7 @@ function gripFor(host: HTMLElement, state: EditorState, block = state.selection.
   if (!el || !wrap) return null;
   const rect = (el.closest("table") ?? el).getBoundingClientRect();
   const wrapRect = wrap.getBoundingClientRect();
-  return { top: rect.top - wrapRect.top + wrap.scrollTop, left: rect.left - wrapRect.left - 28, block };
+  return { top: rect.top - wrapRect.top + wrap.scrollTop + rect.height / 2 - 12, left: rect.left - wrapRect.left - 28, block };
 }
 
 // Onde soltar um bloco arrastado: a linha entre dois blocos de topo (uma tabela conta como um só).
@@ -328,12 +374,15 @@ export function RichEditorView({
   images = [],
   listFiles,
   reminderPrefs = DEFAULT_REMINDER_PREFS,
+  tableOfContents = true,
   t,
 }: {
   value: string;
   images?: Array<{ relativePath: string; dataUrl: string }>;
   listFiles?: () => Promise<string[]>;
   reminderPrefs?: ReminderPrefs;
+  // false esconde o índice de títulos (☰) do editor.
+  tableOfContents?: boolean;
   onChange?: (markdown: string) => void;
   onReady?: (editor: RichEditor) => void;
   onOpenDocument?: (path: string) => void;
@@ -349,6 +398,7 @@ export function RichEditorView({
   // Front matter (cabeçalho `---`) fica fora do editor: o editor vê só o corpo e o texto volta com ele.
   const frontRef = useRef("");
   const [state, setState] = useState<EditorState | null>(null);
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const [slash, setSlash] = useState<{ from: number; to: number; query: string; top?: number; bottom?: number; left: number } | null>(null);
   const [slashActive, setSlashActive] = useState(0);
   useEffect(() => {
@@ -380,7 +430,9 @@ export function RichEditorView({
   }, [slash, slashActive]);
   const [selectionBox, setSelectionBox] = useState<{ top: number; left: number } | null>(null);
   const [selRects, setSelRects] = useState<SelRect[]>([]);
-  const [emojiAt, setEmojiAt] = useState<{ top: number; left: number } | null>(null);
+  const [emojiAt, setEmojiAt] = useState<{ top: number; left: number; anchorTop: number; anchorBottom: number } | null>(null);
+  const emojiPickerRef = useRef<HTMLDivElement>(null);
+  const [emojiSearch, setEmojiSearch] = useState("");
   const [imagePickAt, setImagePickAt] = useState<{ top: number; left: number } | null>(null);
   const [embedInput, setEmbedInput] = useState<{ top: number; left: number } | null>(null);
   const [embedDraft, setEmbedDraft] = useState("");
@@ -397,6 +449,30 @@ export function RichEditorView({
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [action, setAction] = useState<{ block: number; top: number; left: number } | null>(null);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!emojiAt) return;
+    const placePicker = () => {
+      const picker = emojiPickerRef.current;
+      if (!picker) return;
+      const rect = picker.getBoundingClientRect();
+      const margin = 8;
+      const maxLeft = Math.max(margin, window.innerWidth - rect.width - margin);
+      const left = Math.min(Math.max(margin, emojiAt.left), maxLeft);
+      const maxTop = Math.max(margin, window.innerHeight - rect.height - margin);
+      const below = emojiAt.anchorBottom + 6;
+      const above = emojiAt.anchorTop - rect.height - 6;
+      const top = below + rect.height <= window.innerHeight - margin
+        ? below
+        : above >= margin
+          ? above
+          : Math.min(Math.max(margin, below), maxTop);
+      if (left !== emojiAt.left || top !== emojiAt.top) setEmojiAt({ ...emojiAt, top, left });
+    };
+    placePicker();
+    window.addEventListener("resize", placePicker);
+    return () => window.removeEventListener("resize", placePicker);
+  }, [emojiAt]);
   const [colorOpen, setColorOpen] = useState(false);
   const [tableMenu, setTableMenu] = useState<{ kind: "row" | "column"; index: number; top: number; left: number } | null>(null);
   // Menu da alça da tabela fecha ao clicar fora dele e das alças (que abrem o próprio menu).
@@ -461,12 +537,23 @@ export function RichEditorView({
     if (!host) return;
     const { front, body } = splitFrontMatter(value);
     frontRef.current = front;
-    const editor = new RichEditor(body);
-    editor.setVariables(readVariables(value));
-    editorRef.current = editor;
-    editor.mount(host);
-    lastEmitted.current = front + editor.markdown();
-    onReady?.(editor);
+    let editor: RichEditor | null = null;
+    try {
+      editor = new RichEditor(body);
+      editor.setVariables(readVariables(value));
+      editorRef.current = editor;
+      editor.mount(host);
+      lastEmitted.current = front + editor.markdown();
+      onReady?.(editor);
+    } catch (error) {
+      editor?.destroy();
+      editorRef.current = null;
+      const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      console.error("Falha ao montar o editor visual", error);
+      setRuntimeError(message);
+      return;
+    }
+    const mountedEditor = editor;
     // Cliques nos blocos de ação: botão abre o endereço; link para arquivo abre o documento.
     const onClick = (event: MouseEvent) => {
       const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-atom]") : null;
@@ -487,13 +574,17 @@ export function RichEditorView({
         setFigure(null);
         return;
       }
-      setAction(null);
       const picture = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("figure[data-block]") : null;
       setFigure(picture ? { block: Number(picture.getAttribute("data-block")) } : null);
       if (!target) return;
       const index = Number(target.getAttribute("data-block"));
       const atom = editor.state.doc.blocks[index]?.atom;
       if (!atom) return;
+      if (atom.type === "reminder" || atom.type === "math") {
+        const rect = target.getBoundingClientRect();
+        setAction({ block: index, top: rect.bottom + 6, left: rect.left });
+        return;
+      }
       if (atom.type === "embed") {
         // Cartão de site abre o endereço; vídeo e áudio usam os próprios controles. Clicar mostra o tipo.
         const view = detectEmbed(String(atom.attrs.url ?? ""), (atom.attrs.kind as EmbedChoice) || "auto");
@@ -505,7 +596,7 @@ export function RichEditorView({
       if (atom.type === "docLink" && typeof atom.attrs.path === "string" && atom.attrs.path) onOpenDocument?.(atom.attrs.path);
     };
     host.addEventListener("click", onClick);
-    const unsubscribe = editor.subscribe((next) => {
+    const unsubscribe = mountedEditor.subscribe((next) => {
       if (lastDoc.current && lastDoc.current !== next.doc) setSplitOpen(false);
       lastDoc.current = next.doc;
       setState(next);
@@ -518,14 +609,14 @@ export function RichEditorView({
       const host = hostRef.current;
       setTable(host ? tableUi(host, next) : null);
       setSelRects(host ? selectionRects(host, next) : []);
-      setGrip(host ? gripFor(host, next) : null);
+      requestAnimationFrame(() => setGrip(host?.isConnected ? gripFor(host, next) : null));
     });
-    setState(editor.state);
-    setGrip(gripFor(host, editor.state));
+    setState(mountedEditor.state);
+    setGrip(gripFor(host, mountedEditor.state));
     return () => {
       unsubscribe();
       host.removeEventListener("click", onClick);
-      editor.destroy();
+      mountedEditor.destroy();
       editorRef.current = null;
     };
     // O editor é criado uma vez por montagem; mudanças externas passam por `value` abaixo.
@@ -573,7 +664,7 @@ export function RichEditorView({
   const editor = editorRef.current;
   const current = state ?? editor?.state ?? null;
   const matches = editor && current && findOpen ? findInDoc(current, findText) : [];
-  const outline = current
+  const outline = current && tableOfContents
     ? current.doc.blocks.flatMap((block, index) => (block.kind === "heading" ? [{ index, level: block.level ?? 1, text: blockText(block) }] : []))
     : [];
   // Vai para o título: cursor no início dele e rolagem até ele.
@@ -586,6 +677,8 @@ export function RichEditorView({
 
   // O item "Emoji" do menu / abre o seletor perto do cursor.
   useEffect(() => {
+    const eventHost = hostRef.current;
+    if (!eventHost) return;
     const onEmoji = () => {
       // Espera o editor redesenhar: logo após o "/termo" ser apagado, a seleção ainda aponta para o DOM antigo.
       requestAnimationFrame(() => {
@@ -603,20 +696,18 @@ export function RichEditorView({
         }
         if (!rect) return;
         // Abre abaixo do cursor; perto do fim da tela, abre acima; e nunca sai da janela.
-        const width = 280;
-        const height = 240;
-        const below = rect.bottom + 6;
-        const top = below + height > window.innerHeight ? Math.max(8, rect.top - height - 6) : below;
-        const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
-        setEmojiAt({ top, left });
+        const left = Math.max(8, rect.left);
+        setEmojiAt({ top: rect.bottom + 6, left, anchorTop: rect.top, anchorBottom: rect.bottom });
       });
     };
-    window.addEventListener("rich-editor:emoji", onEmoji);
-    return () => window.removeEventListener("rich-editor:emoji", onEmoji);
+    eventHost.addEventListener("rich-editor:emoji", onEmoji);
+    return () => eventHost.removeEventListener("rich-editor:emoji", onEmoji);
   }, []);
 
   // O item "Imagem com legenda" do menu / abre a lista de imagens perto do cursor.
   useEffect(() => {
+    const eventHost = hostRef.current;
+    if (!eventHost) return;
     const onImage = () => {
       requestAnimationFrame(() => {
         const host = hostRef.current;
@@ -635,12 +726,14 @@ export function RichEditorView({
         setImagePickAt({ top, left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8) });
       });
     };
-    window.addEventListener("rich-editor:image", onImage);
-    return () => window.removeEventListener("rich-editor:image", onImage);
+    eventHost.addEventListener("rich-editor:image", onImage);
+    return () => eventHost.removeEventListener("rich-editor:image", onImage);
   }, []);
 
   // O item "Link embutido" do menu / abre o campo do endereço perto do cursor.
   useEffect(() => {
+    const eventHost = hostRef.current;
+    if (!eventHost) return;
     const onEmbed = () => {
       requestAnimationFrame(() => {
         const host = hostRef.current;
@@ -659,8 +752,8 @@ export function RichEditorView({
         setEmbedInput({ top, left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8) });
       });
     };
-    window.addEventListener("rich-editor:embed", onEmbed);
-    return () => window.removeEventListener("rich-editor:embed", onEmbed);
+    eventHost.addEventListener("rich-editor:embed", onEmbed);
+    return () => eventHost.removeEventListener("rich-editor:embed", onEmbed);
   }, []);
 
   // Seleção de texto (mouse ou teclado): mostra a barra de formatação flutuante.
@@ -899,8 +992,32 @@ export function RichEditorView({
         <button type="button" className="rich-outline-open" aria-label={t("Mostrar índice", "Show outline")} onClick={() => setOutlineOpen(true)}>☰</button>
       )}
     {/* Sem menu de contexto do navegador (botão direito): as ações ficam na barra e na alça. */}
-    <div className="markdown-preview rich-editor-wrap" style={{ position: "relative" }} onContextMenu={(event) => event.preventDefault()}>
-      <div ref={hostRef} className="rich-editor" />
+    <div
+      className="markdown-preview rich-editor-wrap"
+      style={{ position: "relative" }}
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDownCapture={(event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target || !hostRef.current?.contains(target)) return;
+        const picture = target.closest<HTMLElement>("figure[data-block]");
+        if (!picture) {
+          setFigure(null);
+          return;
+        }
+        const block = Number(picture.getAttribute("data-block"));
+        if (!Number.isInteger(block)) return;
+        const currentEditor = editorRef.current;
+        if (currentEditor) {
+          const position = { block, offset: 0 };
+          currentEditor.dispatch(setSelection(currentEditor.state, { anchor: position, focus: position }));
+        }
+        setFigure({ block });
+      }}
+    >
+      {runtimeError ? <div role="alert" style={{ margin: 24, padding: 16, border: "1px solid #9d5b51", borderRadius: 8, color: "#ffd0c8", background: "#3a2523", whiteSpace: "pre-wrap" }}>
+        <strong>Não foi possível abrir os recursos interativos deste Markdown.</strong>
+        <div style={{ marginTop: 8 }}>{runtimeError}</div>
+      </div> : <div ref={hostRef} className="rich-editor" />}
       {(selectionBox || toolbarBusy.current) && editor && (
         <div className="rich-selection-toolbar" role="toolbar" aria-label={t("Formatar", "Format")} style={{ position: "fixed", top: (selectionBox ?? lastToolbarBox.current)?.top ?? 0, left: (selectionBox ?? lastToolbarBox.current)?.left ?? 0 }}>
           {MARKS.map((item) => (
@@ -1045,8 +1162,8 @@ export function RichEditorView({
           next[index] = Math.min(90, Math.max(0, value));
           set({ crop: next.some((item) => item) ? next.join(",") : null });
         };
-        return (
-          <>
+        return typeof document === "undefined" ? null : createPortal(
+          <div className="microblog-image-editor-overlay">
             <div className="rich-figure-toolbar" role="toolbar" aria-label={t("Editar imagem", "Edit image")} style={{ position: "fixed", top: Math.max(8, rect.top - 44), left: Math.max(8, rect.left) }}>
               <label className="rich-figure-icon-button" title={t("Largura", "Width")}>
                 <MenuIcon name="width" />
@@ -1138,7 +1255,8 @@ export function RichEditorView({
                 />
               ));
             })()}
-          </>
+          </div>,
+          document.body,
         );
       })()}
       {action && editor && <ActionPanel key={action.block} editor={editor} block={action.block} top={action.top} left={action.left} t={t} onClose={() => setAction(null)} listFiles={listFiles} />}
@@ -1188,12 +1306,9 @@ export function RichEditorView({
         </div>
       )}
       {emojiAt && editor && (
-        <div className="rich-emoji-picker" role="dialog" aria-label={t("Emoji", "Emoji")} style={{ position: "fixed", top: emojiAt.top, left: emojiAt.left }}>
-          {EMOJI_CHOICES.map((emoji) => (
-            <button key={emoji} type="button" className="rich-emoji-item" onMouseDown={(event) => event.preventDefault()} onClick={() => { editor.dispatch(insertText(editor.state, emoji)); setEmojiAt(null); }}>
-              {emoji}
-            </button>
-          ))}
+        <div ref={emojiPickerRef} className="rich-emoji-picker" role="dialog" aria-label={t("Emoji", "Emoji")} style={{ position: "fixed", top: emojiAt.top, left: emojiAt.left }}>
+          <input autoFocus className="rich-emoji-search" aria-label={t("Buscar emoji", "Search emoji")} placeholder={t("Buscar emoji…", "Search emoji…")} value={emojiSearch} onChange={(event) => setEmojiSearch(event.currentTarget.value)} />
+          <div className="rich-emoji-grid">{groupEmojis(EMOJI_CHOICES.filter((emoji) => !emojiSearch || emoji.includes(emojiSearch) || emojiCategory(emoji).toLocaleLowerCase().includes(emojiSearch.toLocaleLowerCase()))).map(([category, emojis]) => <section key={category} className="rich-emoji-category"><strong>{category}</strong><div>{emojis.map((emoji) => <button key={emoji} type="button" className="rich-emoji-item" aria-label={emoji} onMouseDown={(event) => event.preventDefault()} onClick={() => { editor.dispatch(insertText(editor.state, emoji)); setEmojiAt(null); }}>{emoji}</button>)}</div></section>)}</div>
         </div>
       )}
       {findOpen && editor && current && (

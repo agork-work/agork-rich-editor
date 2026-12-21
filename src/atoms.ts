@@ -18,7 +18,7 @@ export function serializeAtom(atom: Atom): string {
     case "docLink":
       return `<div class="markdown-doc-link" data-path="${esc(a.path)}">${text(a.label)}</div>`;
     case "reminder":
-      return `<div class="markdown-reminder" data-at="${esc(a.at)}">${text(a.message)}</div>`;
+      return `<div class="markdown-reminder" data-emoji="${esc(a.emoji ?? "⏰")}" data-at="${esc(a.at)}">${text(a.message)}</div>`;
     case "math":
       return `$$${String(a.latex ?? "")}$$`;
     case "embed":
@@ -54,8 +54,8 @@ export function parseAtom(chunk: string): TextBlock | null {
   if (button) return atomBlock({ type: "button", attrs: { href: unescape(button[1]), label: unescape(button[2]) } });
   const doc = trimmed.match(/^<div class="markdown-doc-link" data-path="([^"]*)">([\s\S]*)<\/div>$/);
   if (doc) return atomBlock({ type: "docLink", attrs: { path: unescape(doc[1]), label: unescape(doc[2]) } });
-  const reminder = trimmed.match(/^<div class="markdown-reminder" data-at="([^"]*)">([\s\S]*)<\/div>$/);
-  if (reminder) return atomBlock({ type: "reminder", attrs: { at: unescape(reminder[1]), message: unescape(reminder[2]) } });
+  const reminder = trimmed.match(/^<div class="markdown-reminder" data-(?:emoji="([^"]*)" data-at="([^"]*)"|at="([^"]*)" data-emoji="([^"]*)")>([\s\S]*)<\/div>$/);
+  if (reminder) return atomBlock({ type: "reminder", attrs: { at: unescape(reminder[2] ?? reminder[3]), emoji: unescape(reminder[1] ?? reminder[4] ?? "⏰"), message: unescape(reminder[5]) } });
   const embed = trimmed.match(/^<div class="markdown-embed" data-kind="([^"]*)" data-url="([^"]*)">([\s\S]*)<\/div>$/);
   if (embed) return atomBlock({ type: "embed", attrs: { kind: unescape(embed[1]), url: unescape(embed[2]) } });
   const math = trimmed.match(/^\$\$([^\n]*)\$\$$/);
