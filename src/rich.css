@@ -343,3 +343,27 @@ figure[data-block].markdown-figure-card figcaption[hidden] { display: block; vis
   overflow-x: auto;
   tab-size: 2;
 }
+
+/* Barra de ferramentas superior opcional e configurável */
+.rich-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border, #2e2e34);
+  background: var(--surface, #1e1e22);
+}
+.rich-toolbar .rich-toolbar-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.rich-toolbar .rich-menu-icon {
+  width: 16px;
+  height: 16px;
+}

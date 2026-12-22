@@ -13,46 +13,14 @@ import { rotationFrame } from "./geometry";
 import { detectEmbed, type EmbedChoice } from "./embed";
 import { cellGeometry, cellsInRect, closedRect, mergeCells, tableBounds, tableSize, type GridRect } from "./table";
 import { setMarkOfType, blockMarkdown, blockUnit, deleteInBlock, duplicateBlock, findInDoc, insertAtomAfterCaret, insertParagraphBelow, mergeCellWith, mergeRectAt, moveBlock, setTableLineSize, setAtomAttrs, insertBlockAfterCaret, insertTable, insertText, moveToCell, patchBlocks, removeBlock, replaceMatch, setSelection, slashQuery, splitCellAtCursor, tableInsert, tableRemove, toggleMark } from "./operations";
+import { applyRichCommand, getSlashCommands, resolveToolbarItems, type RichCommandDefinition, type ToolbarConfig } from "./richCommands";
 
-// Componente React do motor próprio: edição, menu "/" e barra de seleção.
+// Componente React do motor próprio: edição, barra de tarefas configurável, menu "/" e barra de seleção.
 
 type Translate = (portuguese: string, english: string) => string;
 const localDateTime = (date: Date) => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-type SlashItem = { label: string; icon: string; group: "basic" | "common"; run: (editor: RichEditor, query: { from: number; to: number }) => void };
-
-const SLASH_ITEMS: SlashItem[] = [
-  // Básico: a faixa de ícones do menu "Adicionar abaixo" (texto, títulos, listas, citação, callout, divisor).
-  { label: "Texto", icon: "T", group: "basic", run: (e, q) => apply(e, q, { kind: "paragraph", level: undefined }) },
-  { label: "Título 1", icon: "H1", group: "basic", run: (e, q) => apply(e, q, { kind: "heading", level: 1 }) },
-  { label: "Título 2", icon: "H2", group: "basic", run: (e, q) => apply(e, q, { kind: "heading", level: 2 }) },
-  { label: "Título 3", icon: "H3", group: "basic", run: (e, q) => apply(e, q, { kind: "heading", level: 3 }) },
-  { label: "Título 4", icon: "H4", group: "basic", run: (e, q) => apply(e, q, { kind: "heading", level: 4 }) },
-  { label: "Título 5", icon: "H5", group: "basic", run: (e, q) => apply(e, q, { kind: "heading", level: 5 }) },
-  { label: "Lista numerada", icon: "1.", group: "basic", run: (e, q) => apply(e, q, { list: { type: "ordered" } }) },
-  { label: "Lista com marcadores", icon: "•", group: "basic", run: (e, q) => apply(e, q, { list: { type: "bullet" } }) },
-  { label: "Lista de tarefas", icon: "☑", group: "basic", run: (e, q) => apply(e, q, { list: { type: "task", checked: false } }) },
-  { label: "Citação", icon: "❝", group: "basic", run: (e, q) => apply(e, q, { quote: true }) },
-  { label: "Callout", icon: "▭", group: "basic", run: (e, q) => apply(e, q, { callout: { emoji: "💡" } }) },
-  { label: "Divisor", icon: "―", group: "basic", run: (e, q) => {
-      e.dispatch(deleteInBlock(e.state, q.from, q.to));
-      e.dispatch(insertBlockAfterCaret(e.state, { kind: "divider", runs: [] }, 0));
-    } },
-  // Comum: as linhas com ícone do menu "Adicionar abaixo" (tarefa, imagem, vídeo, tabela, botão...).
-  { label: "Imagem com legenda", icon: "image", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:image")); } },
-  // Abre um campo para colar o endereço (vídeo, áudio ou site); o bloco entra ao confirmar.
-  { label: "Vídeo ou arquivo", icon: "video", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
-  { label: "Tabela", icon: "table", group: "common", run: (e, q) => {
-      e.dispatch(deleteInBlock(e.state, q.from, q.to));
-      e.dispatch(insertTable(e.state, 2, 2));
-    } },
-  { label: "Botão", icon: "button", group: "common", run: (e, q) => insertAtom(e, q, { type: "button", attrs: { label: "Botão", href: "https://" } }) },
-  { label: "Link para arquivo", icon: "📄", group: "common", run: (e, q) => insertAtom(e, q, { type: "docLink", attrs: { label: "Abrir documento", path: "" } }) },
-  { label: "Lembrete", icon: "reminder", group: "common", run: (e, q) => insertAtom(e, q, { type: "reminder", attrs: { at: localDateTime(new Date(Date.now() + 3600000)), message: "Lembrete", emoji: "⏰" } }) },
-  { label: "Equação", icon: "∑", group: "common", run: (e, q) => insertAtom(e, q, { type: "math", attrs: { latex: "x^2" } }) },
-  { label: "Link embutido", icon: "link", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:embed")); } },
-  { label: "Emoji", icon: "😀", group: "common", run: (e, q) => { e.dispatch(deleteInBlock(e.state, q.from, q.to)); e.dom?.dispatchEvent(new CustomEvent("rich-editor:emoji")); } },
-];
+const SLASH_COMMANDS = getSlashCommands();
 
 // Bandeiras ISO 3166-1 alpha-2 mais as sequências regionais RGI especiais do Unicode.
 // Evita pares arbitrários de letras regionais que não correspondem a bandeiras e viram tofu.
@@ -101,10 +69,10 @@ function groupEmojis(emojis: string[]): Array<[string, string[]]> {
   return [...groups.entries()];
 }
 
-// Insere um bloco atômico depois do bloco do cursor, depois de remover o "/termo".
-function insertAtom(editor: RichEditor, query: { from: number; to: number }, atom: NonNullable<import("./model").TextBlock["atom"]>) {
+// Executa um comando do menu "/": remove o "/termo" e aplica o comando do catálogo unificado.
+function runSlashCommand(editor: RichEditor, query: { from: number; to: number }, item: RichCommandDefinition) {
   editor.dispatch(deleteInBlock(editor.state, query.from, query.to));
-  editor.dispatch(insertAtomAfterCaret(editor.state, atom));
+  item.run(editor);
 }
 
 // Texto sem acentos e em minúsculas, para a busca do menu "/" ('tit' encontra 'Título').
@@ -344,12 +312,6 @@ function blockHtml(doc: Doc, index: number): string {
   return htmlOfDoc({ blocks: doc.blocks.slice(unit.start, unit.end) });
 }
 
-// Remove o "/termo" e aplica o formato no bloco.
-function apply(editor: RichEditor, query: { from: number; to: number }, patch: Parameters<typeof patchBlocks>[1]) {
-  const cleared = deleteInBlock(editor.state, query.from, query.to);
-  editor.dispatch(patchBlocks(cleared, patch));
-}
-
 const MARKS: Array<{ label: string; icon: string; mark: Mark }> = [
   { label: "Negrito", icon: "bold", mark: { type: "bold" } },
   { label: "Itálico", icon: "italic", mark: { type: "italic" } },
@@ -375,6 +337,8 @@ export function RichEditorView({
   listFiles,
   reminderPrefs = DEFAULT_REMINDER_PREFS,
   tableOfContents = true,
+  toolbar = false,
+  slashMenu = true,
   t,
 }: {
   value: string;
@@ -383,6 +347,10 @@ export function RichEditorView({
   reminderPrefs?: ReminderPrefs;
   // false esconde o índice de títulos (☰) do editor.
   tableOfContents?: boolean;
+  // Barra de ferramentas superior opcional: false (padrão), true (conjunto padrão) ou lista de IDs de comandos.
+  toolbar?: ToolbarConfig;
+  // false desativa o menu de comando "/".
+  slashMenu?: boolean;
   onChange?: (markdown: string) => void;
   onReady?: (editor: RichEditor) => void;
   onOpenDocument?: (path: string) => void;
@@ -393,6 +361,8 @@ export function RichEditorView({
   const hostRef = useRef<HTMLDivElement>(null);
   const imagesRef = useRef(images);
   imagesRef.current = images;
+  const slashMenuRef = useRef(slashMenu);
+  slashMenuRef.current = slashMenu;
   const editorRef = useRef<RichEditor | null>(null);
   const lastEmitted = useRef<string | null>(null);
   // Front matter (cabeçalho `---`) fica fora do editor: o editor vê só o corpo e o texto volta com ele.
@@ -402,23 +372,26 @@ export function RichEditorView({
   const [slash, setSlash] = useState<{ from: number; to: number; query: string; top?: number; bottom?: number; left: number } | null>(null);
   const [slashActive, setSlashActive] = useState(0);
   useEffect(() => {
+    if (!slashMenu) setSlash(null);
+  }, [slashMenu]);
+  useEffect(() => {
     setSlashActive(0);
   }, [slash?.query]);
   // Setas escolhem, Enter aplica, Escape fecha o menu "/".
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || !slashMenu) return;
     const onKey = (event: KeyboardEvent) => {
       const editor = editorRef.current;
       if (!slash || !editor) return;
-      const items = SLASH_ITEMS.filter((item) => !slash.query || foldText(item.label).includes(foldText(slash.query)));
+      const items = SLASH_COMMANDS.filter((item) => !slash.query || foldText(t(item.labelPt, item.labelEn)).includes(foldText(slash.query)));
       if (items.length === 0) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         setSlashActive((current) => (current + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        items[Math.min(slashActive, items.length - 1)].run(editor, slash);
+        runSlashCommand(editor, slash, items[Math.min(slashActive, items.length - 1)]);
         setSlash(null);
       } else if (event.key === "Escape") {
         event.preventDefault();
@@ -427,7 +400,7 @@ export function RichEditorView({
     };
     host.addEventListener("keydown", onKey, true);
     return () => host.removeEventListener("keydown", onKey, true);
-  }, [slash, slashActive]);
+  }, [slash, slashActive, slashMenu, t]);
   const [selectionBox, setSelectionBox] = useState<{ top: number; left: number } | null>(null);
   const [selRects, setSelRects] = useState<SelRect[]>([]);
   const [emojiAt, setEmojiAt] = useState<{ top: number; left: number; anchorTop: number; anchorBottom: number } | null>(null);
@@ -603,7 +576,7 @@ export function RichEditorView({
       const markdown = frontRef.current + editor.markdown();
       lastEmitted.current = markdown;
       onChange?.(markdown);
-      const query = slashQuery(next);
+      const query = slashMenuRef.current ? slashQuery(next) : null;
       setSlash(query ? { ...query, ...caretBelow() } : null);
       updateSelectionBox();
       const host = hostRef.current;
@@ -955,20 +928,24 @@ export function RichEditorView({
     window.addEventListener("pointerdown", onDown);
     return () => window.removeEventListener("pointerdown", onDown);
   }, [blockMenu]);
-  const filtered = slash ? SLASH_ITEMS.filter((item) => !slash.query || foldText(item.label).includes(foldText(slash.query))) : [];
+  const toolbarItems = resolveToolbarItems(toolbar);
+  const filtered = slashMenu && slash
+    ? SLASH_COMMANDS.filter((item) => !slash.query || foldText(t(item.labelPt, item.labelEn)).includes(foldText(slash.query)))
+    : [];
   // Uma opção do menu "/": na faixa só o símbolo; nas linhas, ícone e nome. A ordem é a de `filtered`,
   // a mesma usada pelas setas do teclado.
-  const renderSlashItem = (item: SlashItem, bar: boolean) => {
+  const renderSlashItem = (item: RichCommandDefinition, bar: boolean) => {
     const index = filtered.indexOf(item);
     const active = index === slashActive;
-    const pick = () => { if (editor && slash) { item.run(editor, slash); setSlash(null); } };
+    const label = t(item.labelPt, item.labelEn);
+    const pick = () => { if (editor && slash) { runSlashCommand(editor, slash, item); setSlash(null); } };
     if (bar) return (
-      <button key={item.label} type="button" role="option" aria-label={t(item.label, item.label)} title={t(item.label, item.label)} className={active ? "is-active" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={pick}>{item.icon}</button>
+      <button key={item.id} type="button" role="option" aria-label={label} title={label} className={active ? "is-active" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={pick}><SlashIcon icon={item.icon} /></button>
     );
     return (
-      <button key={item.label} type="button" role="option" className={active ? "is-active" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={pick}>
+      <button key={item.id} type="button" role="option" className={active ? "is-active" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={pick}>
         <SlashIcon icon={item.icon} />
-        <span>{t(item.label, item.label)}</span>
+        <span>{label}</span>
       </button>
     );
   };
@@ -1017,7 +994,31 @@ export function RichEditorView({
       {runtimeError ? <div role="alert" style={{ margin: 24, padding: 16, border: "1px solid #9d5b51", borderRadius: 8, color: "#ffd0c8", background: "#3a2523", whiteSpace: "pre-wrap" }}>
         <strong>Não foi possível abrir os recursos interativos deste Markdown.</strong>
         <div style={{ marginTop: 8 }}>{runtimeError}</div>
-      </div> : <div ref={hostRef} className="rich-editor" />}
+      </div> : (
+        <>
+          {toolbarItems.length > 0 && editor && (
+            <div className="rich-toolbar" role="toolbar" aria-label={t("Barra de ferramentas", "Toolbar")}>
+              {toolbarItems.map((item) => {
+                const label = t(item.labelPt, item.labelEn);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="rich-toolbar-btn"
+                    aria-label={label}
+                    title={label}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyRichCommand(item.id, editor)}
+                  >
+                    <SlashIcon icon={item.icon} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div ref={hostRef} className="rich-editor" />
+        </>
+      )}
       {(selectionBox || toolbarBusy.current) && editor && (
         <div className="rich-selection-toolbar" role="toolbar" aria-label={t("Formatar", "Format")} style={{ position: "fixed", top: (selectionBox ?? lastToolbarBox.current)?.top ?? 0, left: (selectionBox ?? lastToolbarBox.current)?.left ?? 0 }}>
           {MARKS.map((item) => (
@@ -1506,7 +1507,7 @@ export function RichEditorView({
                 <button type="button" onClick={finish(() => addBelow({ callout: { emoji: "💡" } }))}><MenuIcon name="callout" />{t("Callout", "Callout")}</button>
                 <button type="button" onClick={finish(() => atomBelow({ type: "math", attrs: { latex: "x^2" } }))}><MenuIcon name="math" />{t("Equação", "Equation")}</button>
                 <button type="button" onClick={finish(() => atomBelow({ type: "button", attrs: { label: "Botão", href: "https://" } }))}><MenuIcon name="button" />{t("Botão", "Button")}</button>
-                <button type="button" onClick={finish(() => atomBelow({ type: "reminder", attrs: { at: new Date(Date.now() + 3600000).toISOString().slice(0, 16), message: "Lembrete" } }))}><MenuIcon name="reminder" />{t("Lembrete de data", "Date reminder")}</button>
+                <button type="button" onClick={finish(() => atomBelow({ type: "reminder", attrs: { at: localDateTime(new Date(Date.now() + 3600000)), message: "Lembrete", emoji: "⏰" } }))}><MenuIcon name="reminder" />{t("Lembrete de data", "Date reminder")}</button>
               </div>
             </div>
             <div className="rich-block-menu-sep" role="separator" />
@@ -1516,16 +1517,16 @@ export function RichEditorView({
           </>
         );
       })()}
-      {slash && filtered.length > 0 && editor && (
+      {slashMenu && slash && filtered.length > 0 && editor && (
         <div className="rich-block-menu rich-slash-menu" role="listbox" aria-label={t("Inserir bloco", "Insert block")} style={{ position: "fixed", top: slash.top, bottom: slash.bottom, left: slash.left }}>
           {slash.query ? filtered.map((item) => renderSlashItem(item, false)) : (
             <>
               <div className="rich-block-menu-bar" role="group" aria-label={t("Básico", "Basic")}>
-                {filtered.filter((item) => item.group === "basic").map((item) => renderSlashItem(item, true))}
+                {filtered.filter((item) => item.slashGroup === "basic").map((item) => renderSlashItem(item, true))}
               </div>
               <div className="rich-block-menu-sep" role="separator" />
               <div className="rich-menu-label">{t("Comum", "Common")}</div>
-              {filtered.filter((item) => item.group === "common").map((item) => renderSlashItem(item, false))}
+              {filtered.filter((item) => item.slashGroup === "common").map((item) => renderSlashItem(item, false))}
             </>
           )}
         </div>
